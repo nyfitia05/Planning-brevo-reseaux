@@ -350,7 +350,7 @@ function listHTML(){
   if(!m.length)return `<div class="empty"><b>Rien de prévu.</b><div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn pri" data-act="gen">Remplir le mois</button><button class="btn" data-act="new">Ajouter un contenu</button></div></div>`;
   const g={};m.forEach(x=>{(g[x.date]=g[x.date]||[]).push(x)});
   return '<div class="list">'+Object.entries(g).map(([d,arr])=>`<div class="day"><h3>${fmtLong(d)}</h3>${arr.map(x=>{const v=CH[x.ch]||CH.fb;
-    return `<div class="row" style="--c:${v.c}"><span class="h">${esc(x.time||'--:--')}</span><span class="b"><span class="badge" style="--c:${v.c}">${v.l}</span></span><div><div class="tt">${esc(x.ch==='brevo'?(x.plaquette||x.title||'Plaquette ?'):(x.title||'Sujet ?'))}</div><div class="meta">${x.ch==='brevo'?esc(x.cible?'Pour : '+x.cible:'Cible ?'):esc(x.fmt||'')}</div></div><div class="act" style="display:flex;gap:6px;flex-wrap:wrap"><select data-s="${esc(x.id)}" aria-label="Statut">${Object.entries(ST).map(([k,l])=>`<option value="${k}"${x.status===k?' selected':''}>${l}</option>`).join('')}</select><button class="btn sm" data-e="${esc(x.id)}">Ouvrir</button></div></div>`}).join('')}</div>`).join('')+'</div>';
+    return `<div class="row" style="--c:${v.c}"><span class="h">${esc(x.time||'--:--')}</span><span class="b"><span class="badge" style="--c:${v.c}">${v.l}</span></span><div><div class="tt">${esc(x.ch==='brevo'?(x.plaquette||x.title||'Plaquette ?'):(x.title||'Sujet ?'))}</div><div class="meta">${x.ch==='brevo'?esc(x.cible?'Pour : '+x.cible:'Cible ?'):esc((x.fmt||'')+(x.cta?' · → '+x.cta:''))}</div></div><div class="act" style="display:flex;gap:6px;flex-wrap:wrap"><select data-s="${esc(x.id)}" aria-label="Statut">${Object.entries(ST).map(([k,l])=>`<option value="${k}"${x.status===k?' selected':''}>${l}</option>`).join('')}</select><button class="btn sm" data-e="${esc(x.id)}">Ouvrir</button></div></div>`}).join('')}</div>`).join('')+'</div>';
 }
 
 /* ---------- fiche contenu ---------- */
@@ -370,7 +370,8 @@ function draw(isNew){
    ${br?`<label class="l full">Plaquette<input id="fPlq" list="dlPlq" value="${esc(x.plaquette||x.title)}" autocomplete="off"></label><datalist id="dlPlq">${uniq('plaquette')}</datalist>
    <label class="l full">Cible<input id="fCib" list="dlCib" value="${esc(x.cible)}" autocomplete="off"></label><datalist id="dlCib">${uniq('cible')}</datalist>`
    :`<label class="l full">Sujet<input id="fTitle" value="${esc(x.title)}"></label>
-   <label class="l">Format<select id="fFmt">${v.f.map(f=>`<option${x.fmt===f?' selected':''}>${f}</option>`).join('')}</select></label>`}
+   <label class="l">Format<input id="fFmt" list="dlFmt" value="${esc(x.fmt||v.f[0])}" autocomplete="off"></label><datalist id="dlFmt">${v.f.map(f=>`<option value="${esc(f)}">`).join('')}</datalist>
+   <label class="l full">Appel à l’action<input id="fCta" value="${esc(x.cta)}" placeholder="Ex. Page toiture, formulaire de contact…"></label>`}
    <label class="l">Statut<select id="fSt">${Object.entries(ST).map(([k,l])=>`<option value="${k}"${x.status===k?' selected':''}>${l}</option>`).join('')}</select></label>
    <label class="l">Date<input type="date" id="fDate" value="${esc(x.date)}"></label>
    <label class="l">Heure<input type="time" id="fTime" value="${esc(x.time||'')}"></label>
@@ -379,7 +380,7 @@ function draw(isNew){
   <div><button class="btn" id="cancel">Annuler</button><button class="btn pri" id="save">Enregistrer</button></div></div>`;
   $('ov').classList.add('on');
   setTimeout(()=>($('fPlq')||$('fTitle')).focus(),30);
-  $('dlg').querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{collect();draft.ch=b.dataset.ch;if(!CH[draft.ch].f.includes(draft.fmt))draft.fmt=CH[draft.ch].f[0];draw(isNew)});
+  $('dlg').querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{collect();draft.ch=b.dataset.ch;if(!draft.fmt||draft.fmt==='Plaquette'||draft.ch==='brevo')draft.fmt=CH[draft.ch].f[0];draw(isNew)});
   $('cancel').onclick=close;
   $('save').onclick=()=>{collect();if(!draft.date){toast('Choisis une date');return}const saved=draft;saveItem(saved);close();
     const d=pd(saved.date);if(d.getMonth()!==cur.getMonth()||d.getFullYear()!==cur.getFullYear()){cur=new Date(d.getFullYear(),d.getMonth(),1);render()}toast('Enregistré')};
@@ -389,7 +390,7 @@ function draw(isNew){
 function collect(){const g=id=>$(id)?$(id).value.trim():undefined;const d=draft;
   d.date=g('fDate');d.time=g('fTime');d.status=g('fSt');
   if($('fPlq')){d.plaquette=g('fPlq');d.cible=g('fCib');d.title=d.plaquette;d.fmt='Plaquette'}
-  if($('fTitle')){d.title=g('fTitle');d.fmt=g('fFmt')}
+  if($('fTitle')){d.title=g('fTitle');d.fmt=g('fFmt');d.cta=g('fCta')}
   Object.keys(d).forEach(k=>d[k]===undefined&&delete d[k])}
 function close(){$('ov').classList.remove('on');$('dlg').innerHTML='';draft=null}
 
@@ -432,8 +433,8 @@ function openSet(){
 /* ---------- CSV ---------- */
 async function copyCSV(){
   const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
-  const rows=[['Date','Heure','Canal','Statut','Plaquette / sujet','Cible','Format']]
-   .concat(inMonth().sort(sortI).map(x=>[x.date,x.time,CH[x.ch]?.n,ST[x.status],x.ch==='brevo'?(x.plaquette||x.title):x.title,x.cible,x.fmt]));
+  const rows=[['Date','Heure','Canal','Statut','Plaquette / sujet','Cible','Format','Appel à l’action']]
+   .concat(inMonth().sort(sortI).map(x=>[x.date,x.time,CH[x.ch]?.n,ST[x.status],x.ch==='brevo'?(x.plaquette||x.title):x.title,x.cible,x.fmt,x.cta]));
   const csv=rows.map(r=>r.map(q).join(';')).join('\n');
   try{await navigator.clipboard.writeText(csv);toast('CSV copié : colle-le dans Excel ou Google Sheets')}
   catch(e){$('dlg').innerHTML=`<h2 id="dlgT">CSV du mois</h2><textarea style="width:100%;min-height:240px" readonly>${esc(csv)}</textarea><div class="foot"><div></div><button class="btn" id="cancel">Fermer</button></div>`;$('ov').classList.add('on');$('cancel').onclick=close}
