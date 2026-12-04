@@ -16,7 +16,7 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#111315);--panel:light-dark(#f4f5f7,#1b1e21);--line:light-dark(#e2e4e8,#2c3035);
 --ink:light-dark(#14161a,#eceef1);--mute:light-dark(#5f6670,#9aa2ad);
---brevo:light-dark(#0b8f66,#2fc293);--fb:light-dark(#1664d9,#5b9bff);--ig:light-dark(#d1286d,#ff6aa5);--both:light-dark(#5a3fc0,#9d86ff);
+--brevo:light-dark(#0b8f66,#2fc293);--fb:light-dark(#1664d9,#5b9bff);--li:light-dark(#0a3e73,#8fbcf0);--both:light-dark(#5a3fc0,#9d86ff);
 --warn:light-dark(#b45309,#f5a524);--bad:light-dark(#c0262d,#ff6b6b);--ok:light-dark(#0b8f66,#2fc293);
 --focus:light-dark(#1664d9,#5b9bff)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -77,7 +77,10 @@ h1{font:800 clamp(34px,5.5vw,56px)/1 "Sofia Sans Condensed",sans-serif;margin:0;
 .side{display:flex;flex-direction:column;gap:16px}
 .box{background:var(--panel);border-radius:14px;padding:16px}
 .box h2{font:800 22px/1.1 "Sofia Sans Condensed",sans-serif;margin:0 0 10px}
-.alert{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.4}
+.alert{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.4;cursor:pointer}
+.alert input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--ok);cursor:pointer}
+.alert.done{color:var(--mute)}.alert.done>div{text-decoration:line-through}
+.faith{margin-top:12px;padding-top:10px;border-top:2px solid var(--line);font-size:13px;font-weight:700;color:var(--mute)}
 .alert:first-of-type{border-top:0}
 .alert .ic{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;margin-top:1px}
 .alert a{color:inherit;font-weight:600}
@@ -174,8 +177,9 @@ textarea{resize:vertical;min-height:110px!important}
 const CH={
  brevo:{n:'Brevo (e-mail)',l:'Mail',c:'var(--brevo)',f:['Plaquette','Newsletter','Offre / promo','Relance','Invitation']},
  fb:{n:'Facebook',l:'FB',c:'var(--fb)',f:['Post','Vidéo','Album photos','Événement','Lien / article']},
- ig:{n:'Instagram',l:'IG',c:'var(--ig)',f:['Post','Carrousel','Reel','Story']},
- fbig:{n:'Facebook + Instagram',l:'FB+IG',c:'var(--both)',f:['Post','Carrousel','Reel / vidéo','Story']}};
+ li:{n:'LinkedIn',l:'IN',c:'var(--li)',f:['Post','Carrousel (PDF)','Article','Vidéo','Sondage']},
+ fbli:{n:'Facebook + LinkedIn',l:'FB+IN',c:'var(--both)',f:['Post','Carrousel','Vidéo']}};
+const norm=x=>{if(x&&x.ch==='ig')x.ch='li';if(x&&x.ch==='fbig')x.ch='fbli';if(x&&!CH[x.ch])x.ch='fbli';return x};
 const ST={idee:'Idée',redac:'À rédiger',pret:'Prêt',prog:'Programmé',fait:'Publié / envoyé'};
 const DOW=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 const $=id=>document.getElementById(id);
@@ -190,7 +194,8 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 let items=[],settings={tBrevo:2,tFb:12,tIg:12};
 let cur=new Date();cur=new Date(cur.getFullYear(),cur.getMonth(),1);
 let view=innerWidth<700?'list':'cal';
-const on={brevo:true,fb:true,ig:true,fbig:true};
+const on={brevo:true,fb:true,li:true,fbli:true};
+let doneMap={};
 
 
 /* ---------- stockage (API Vercel + Redis), un espace par entreprise ---------- */
@@ -200,8 +205,8 @@ let ws='';try{ws=localStorage.getItem(WSK)||''}catch(e){}
 let workspaces=[];
 let pending={};try{pending=JSON.parse(localStorage.getItem(PK)||'{}')||{}}catch(e){}
 const LK=()=>'planif-vercel-cache-'+(ws||'none');
-function loadLocal(){items=[];try{const s=JSON.parse(localStorage.getItem(LK())||'null');if(s){items=Array.isArray(s.items)?s.items:[];Object.assign(settings,s.settings||{});if(Array.isArray(s.workspaces))workspaces=s.workspaces}}catch(e){}}
-function saveLocal(){try{localStorage.setItem(LK(),JSON.stringify({items,settings,workspaces}))}catch(e){}}
+function loadLocal(){items=[];try{const s=JSON.parse(localStorage.getItem(LK())||'null');if(s){items=Array.isArray(s.items)?s.items.map(norm):[];doneMap=s.done||{};Object.assign(settings,s.settings||{});if(Array.isArray(s.workspaces))workspaces=s.workspaces}}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LK(),JSON.stringify({items,settings,workspaces,done:doneMap}))}catch(e){}}
 const savePending=()=>{try{localStorage.setItem(PK,JSON.stringify(pending))}catch(e){}};
 function setSync(t,c){$('sync').innerHTML='<span class="dot" style="background:'+c+'"></span>'+esc(t)}
 let needPw=false;
@@ -246,10 +251,11 @@ async function refresh(force){
     if(Array.isArray(d.workspaces))workspaces=d.workspaces;
     if(d.ws&&d.ws!==asked){ws=d.ws;try{localStorage.setItem(WSK,ws)}catch(e){}}
     if(ws!==(d.ws||asked))return;
-    const map=new Map((d.items||[]).map(x=>[x.id,x]));
+    const map=new Map((d.items||[]).map(x=>[x.id,norm(x)]));
+    doneMap=d.done&&typeof d.done==='object'?d.done:{};
     for(const [k,v] of Object.entries(pending)){if(!k.startsWith(ws+'|'))continue;const id=k.slice(ws.length+1);if(v)map.set(id,v);else map.delete(id)}
     const next=[...map.values()];
-    const sig=ws+JSON.stringify(next)+JSON.stringify(d.settings||{})+JSON.stringify(workspaces);
+    const sig=ws+JSON.stringify(doneMap)+JSON.stringify(next)+JSON.stringify(d.settings||{})+JSON.stringify(workspaces);
     if(d.settings)Object.assign(settings,d.settings);
     if(sig!==lastSig){lastSig=sig;items=next;saveLocal();render()}
     if(!Object.keys(pending).length)setSync('Synchronisé','var(--ok)');else flush();
@@ -262,7 +268,7 @@ function drawWs(){
 }
 function switchWs(id){
   if(!id||id===ws)return;ws=id;try{localStorage.setItem(WSK,ws)}catch(e){}
-  settings={tBrevo:0,tFb:0,tIg:0};lastSig='';loadLocal();render();refresh();
+  settings={tBrevo:0,tFb:0,tIg:0};doneMap={};lastSig='';loadLocal();render();refresh();
 }
 function wsDialog(mode){
   const curW=workspaces.find(w=>w.id===ws);
@@ -289,22 +295,22 @@ const inMonth=()=>items.filter(x=>x.date&&x.date.startsWith(monthKey()));
 const visible=arr=>arr.filter(x=>on[x.ch]);
 const sortI=(a,b)=>(a.date+(a.time||'99')).localeCompare(b.date+(b.time||'99'));
 const label=x=>x.ch==='brevo'?((x.plaquette||x.title||'Plaquette ?')+(x.cible?' → '+x.cible:'')):(x.title||'Sujet ?');
-function counts(arr){let b=0,f=0,i=0;arr.forEach(x=>{if(x.ch==='brevo')b++;if(x.ch==='fb'||x.ch==='fbig')f++;if(x.ch==='ig'||x.ch==='fbig')i++});return{b,f,i}}
+function counts(arr){let b=0,f=0,i=0;arr.forEach(x=>{if(x.ch==='brevo')b++;if(x.ch==='fb'||x.ch==='fbli')f++;if(x.ch==='li'||x.ch==='fbli')i++});return{b,f,i}}
 
 function alertsFor(){
   const out=[],today=ymd(new Date()),m=inMonth().sort(sortI);
   const soon=new Date();soon.setDate(soon.getDate()+3);const soonS=ymd(soon);
   m.forEach(x=>{
     const done=x.status==='prog'||x.status==='fait',lk=`<a href="#" data-e="${esc(x.id)}">${esc(label(x))}</a>`;
-    if(x.date<today&&!done)out.push(['bad','!',`En retard : ${lk} (${fmtShort(x.date)})`]);
-    else if(x.date>=today&&x.date<=soonS&&(x.status==='idee'||x.status==='redac'))out.push(['warn','!',`Pas prêt : ${lk} (${fmtShort(x.date)})`]);
+    if(x.date<today&&!done)out.push(['bad','!',`En retard : ${lk} (${fmtShort(x.date)})`,'retard:'+x.id+':'+x.date]);
+    else if(x.date>=today&&x.date<=soonS&&(x.status==='idee'||x.status==='redac'))out.push(['warn','!',`Pas prêt : ${lk} (${fmtShort(x.date)})`,'pret:'+x.id+':'+x.date]);
   });
   const byC={};m.filter(x=>x.ch==='brevo'&&x.cible).forEach(x=>{(byC[x.cible.toLowerCase()]=byC[x.cible.toLowerCase()]||[]).push(x)});
-  Object.values(byC).forEach(br=>{for(let k=1;k<br.length;k++){const g=(pd(br[k].date)-pd(br[k-1].date))/864e5;if(g<7)out.push(['warn','@',`${esc(br[k].cible)} reçoit 2 mails à ${Math.round(g)} j d'écart (${fmtShort(br[k-1].date)}, ${fmtShort(br[k].date)})`])}});
+  Object.values(byC).forEach(br=>{for(let k=1;k<br.length;k++){const g=(pd(br[k].date)-pd(br[k-1].date))/864e5;if(g<7)out.push(['warn','@',`${esc(br[k].cible)} reçoit 2 mails à ${Math.round(g)} j d'écart (${fmtShort(br[k-1].date)}, ${fmtShort(br[k].date)})`,'mails:'+br[k-1].id+':'+br[k].id])}});
   const so=[...new Set(m.filter(x=>x.ch!=='brevo').map(x=>x.date))].sort();
   const first=ymd(cur),last=ymd(new Date(cur.getFullYear(),cur.getMonth()+1,0));
   const pts=[first,...so,last];
-  for(let k=1;k<pts.length;k++){const g=Math.round((pd(pts[k])-pd(pts[k-1]))/864e5)-(k===1||k===pts.length-1?0:1);if(g>=5&&so.length)out.push(['warn','…',`${g} j sans post (du ${pd(pts[k-1]).getDate()} au ${pd(pts[k]).getDate()})`])}
+  for(let k=1;k<pts.length;k++){const g=Math.round((pd(pts[k])-pd(pts[k-1]))/864e5)-(k===1||k===pts.length-1?0:1);if(g>=5&&so.length)out.push(['warn','…',`${g} j sans post (du ${pd(pts[k-1]).getDate()} au ${pd(pts[k]).getDate()})`,'trou:'+pts[k-1]+':'+pts[k]])}
   return out;
 }
 
@@ -313,14 +319,17 @@ function render(){
   drawWs();
   $('mTitle').textContent=cur.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
   const m=inMonth(),c=counts(m);
-  const st=[['Mails Brevo',c.b,settings.tBrevo,'var(--brevo)'],['Posts Facebook',c.f,settings.tFb,'var(--fb)'],['Posts Instagram',c.i,settings.tIg,'var(--ig)']];
+  const st=[['Mails Brevo',c.b,settings.tBrevo,'var(--brevo)'],['Posts Facebook',c.f,settings.tFb,'var(--fb)'],['Posts LinkedIn',c.i,settings.tIg,'var(--li)']];
   $('stats').innerHTML=st.map(([n,v,t,col])=>`<div class="stat"><b>${v}<small style="font-size:16px;color:var(--mute)"> / ${t}</small></b><span>${n}</span><div class="meter"><i style="width:${Math.min(100,t?v/t*100:0)}%;background:${col}"></i></div></div>`).join('');
   $('filters').innerHTML=Object.entries(CH).map(([k,v])=>`<button class="chip-f" data-f="${k}" aria-pressed="${on[k]}"><span class="dot" style="background:${v.c}"></span>${v.l}</button>`).join('');
   $('vCal').setAttribute('aria-pressed',view==='cal');$('vList').setAttribute('aria-pressed',view==='list');
   $('view').innerHTML=view==='cal'?calHTML():listHTML();
   const al=alertsFor();
   const col={bad:'var(--bad)',warn:'var(--warn)',info:'var(--mute)'};
-  $('alerts').innerHTML=al.length?al.map(([t,i,h])=>`<div class="alert"><span class="ic" style="background:${col[t]}">${i}</span><div>${h}</div></div>`).join(''):'<p class="note" style="margin:0">RAS</p>';
+  const todo=al.filter(a=>!doneMap[a[3]]),fait=al.filter(a=>doneMap[a[3]]);
+  const row=([t,i,h,k],d)=>`<label class="alert${d?' done':''}"><input type="checkbox" data-al="${esc(k)}"${d?' checked':''} aria-label="Marquer comme fait"><span class="ic" style="background:${d?'var(--mute)':col[t]}">${d?'✓':i}</span><div>${h}</div></label>`;
+  $('alerts').innerHTML=(todo.length?todo.map(a=>row(a,false)).join(''):'<p class="note" style="margin:0">Tout est traité.</p>')
+    +(fait.length?`<div class="faith">Fait (${fait.length})</div>`+fait.map(a=>row(a,true)).join(''):'');
   $('legend').innerHTML=Object.values(CH).map(v=>`<div><span class="badge" style="--c:${v.c}">${v.l}</span>${v.n}</div>`).join('')+Object.entries(ST).map(([k,v])=>`<div><span class="sdot s-${k}" style="margin:0 13px"></span>${v}</div>`).join('');
 }
 function chip(x){const v=CH[x.ch]||CH.fb;const d=x.status==='fait'?' done':'';
@@ -348,7 +357,7 @@ function listHTML(){
 let draft=null;
 function openItem(id,dateS,copy){
   const ex=items.find(x=>x.id===id);
-  draft=ex?Object.assign({},ex):{id:uid(),date:dateS||ymd(new Date(Math.max(Date.now(),cur))),time:'12:00',ch:'fbig',fmt:'Post',status:'idee',title:''};
+  draft=ex?Object.assign({},ex):{id:uid(),date:dateS||ymd(new Date(Math.max(Date.now(),cur))),time:'12:00',ch:'fbli',fmt:'Post',status:'idee',title:''};
   if(copy){draft=Object.assign({},draft,{id:uid(),status:'idee',title:draft.title||''});}
   const isNew=!ex||copy;draw(isNew);
 }
@@ -385,7 +394,7 @@ function collect(){const g=id=>$(id)?$(id).value.trim():undefined;const d=draft;
 function close(){$('ov').classList.remove('on');$('dlg').innerHTML='';draft=null}
 
 /* ---------- remplir le mois ---------- */
-const PRESET={brevo:{d:[1],e:2,t:'10:00',f:'Plaquette'},fb:{d:[],e:1,t:'12:30',f:'Post'},ig:{d:[3],e:1,t:'18:00',f:'Reel'},fbig:{d:[0,2,4],e:1,t:'12:30',f:'Post'}};
+const PRESET={brevo:{d:[1],e:2,t:'10:00',f:'Plaquette'},fb:{d:[],e:1,t:'12:30',f:'Post'},li:{d:[1],e:1,t:'09:00',f:'Post'},fbli:{d:[0,2,4],e:1,t:'12:30',f:'Post'}};
 function openGen(){
   $('dlg').innerHTML=`<h2 id="dlgT">Remplir ${esc(cur.toLocaleDateString('fr-FR',{month:'long'}))}</h2>
   <div class="gen">${Object.entries(CH).map(([k,v])=>{const p=PRESET[k];return `<div class="g" style="--c:${v.c}"><h4>${v.n}</h4><div class="days">${DOW.map((d,i)=>`<label><input type="checkbox" data-g="${k}" value="${i}"${p.d.includes(i)?' checked':''}>${d}</label>`).join('')}</div>
@@ -414,7 +423,7 @@ function openSet(){
   $('dlg').innerHTML=`<h2 id="dlgT">Objectifs du mois</h2><div class="f">
   <label class="l">Mails Brevo<input type="number" min="0" max="31" id="sB" value="${+settings.tBrevo||0}"></label>
   <label class="l">Posts Facebook<input type="number" min="0" max="99" id="sF" value="${+settings.tFb||0}"></label>
-  <label class="l">Posts Instagram<input type="number" min="0" max="99" id="sI" value="${+settings.tIg||0}"></label></div>
+  <label class="l">Posts LinkedIn<input type="number" min="0" max="99" id="sI" value="${+settings.tIg||0}"></label></div>
   <div class="foot"><div></div><div><button class="btn" id="cancel">Annuler</button><button class="btn pri" id="go">Enregistrer</button></div></div>`;
   $('ov').classList.add('on');$('cancel').onclick=close;
   $('go').onclick=()=>{settings.tBrevo=Math.max(0,+$('sB').value||0);settings.tFb=Math.max(0,+$('sF').value||0);settings.tIg=Math.max(0,+$('sI').value||0);saveSettings();close()};
@@ -447,6 +456,9 @@ document.addEventListener('click',e=>{
   const c=e.target.closest('.cell');if(c&&e.target===c||(c&&e.target.classList.contains('num'))){openItem(null,c.dataset.d)}
 });
 document.addEventListener('change',e=>{const s=e.target.closest('[data-s]');if(!s)return;const it=items.find(x=>x.id===s.dataset.s);if(it){saveItem(Object.assign({},it,{status:s.value}));toast('Statut : '+ST[s.value])}});
+document.addEventListener('change',async e=>{const c=e.target.closest('[data-al]');if(!c)return;const k=c.dataset.al,v=c.checked;
+  if(v)doneMap[k]=Date.now();else delete doneMap[k];saveLocal();render();
+  try{await api('PUT',{ws,done:{key:k,on:v}});toast(v?'Marqué comme fait':'Remis à faire')}catch(err){if(err.code!=='auth')toast('Non enregistré, réessaie')}});
 let dragId=null;
 document.addEventListener('dragstart',e=>{const it=e.target.closest('.it');if(!it)return;dragId=it.dataset.e;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',dragId)}catch(_){}});
 document.addEventListener('dragover',e=>{const c=e.target.closest('.cell');if(!c||!dragId)return;e.preventDefault();document.querySelectorAll('.cell.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')});

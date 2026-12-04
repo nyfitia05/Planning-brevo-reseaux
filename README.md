@@ -1,6 +1,6 @@
 # Planning contenus du mois
 
-Planning partagé des envois Brevo et des posts Facebook / Instagram, pour plusieurs entreprises.
+Planning partagé des envois Brevo et des posts Facebook / LinkedIn, pour plusieurs entreprises.
 Tout le monde voit les mêmes données. Une modification apparaît chez les autres en 5 secondes environ.
 
 ## Plusieurs entreprises

@@ -3,6 +3,7 @@
 // GET ?ws=…               -> { ws, workspaces, items, settings }
 // PUT {ws, item}          -> enregistre ou remplace un contenu
 // PUT {ws, settings}      -> enregistre les objectifs du mois
+// PUT {ws, done:{key,on}} -> coche / décoche une alerte « À surveiller »
 // PUT {workspace:{name}}  -> crée une entreprise ; avec id : la renomme
 // DELETE ?ws=…&id=…       -> supprime un contenu
 import { timingSafeEqual } from 'node:crypto';
@@ -16,6 +17,7 @@ const K_WS = 'planning:workspaces';
 const K_SEEDED = 'planning:seeded';
 const kItems = (ws) => `planning:ws:${ws}:items`;
 const kSettings = (ws) => `planning:ws:${ws}:settings`;
+const kDone = (ws) => `planning:ws:${ws}:done`;
 const DEFAULT_SETTINGS = { tBrevo: 2, tFb: 12, tIg: 12 };
 const FIRST_WS = { id: 'water-leak-group', name: 'Water Leak Group' };
 
@@ -63,7 +65,8 @@ function slugify(name) {
 }
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const CHANNELS = new Set(['brevo', 'fb', 'ig', 'fbig']);
+const CHANNELS = new Set(['brevo', 'fb', 'li', 'fbli']);
+const OLD_CHANNELS = { ig: 'li', fbig: 'fbli' }; // Instagram remplacé par LinkedIn
 const STATUSES = new Set(['idee', 'redac', 'pret', 'prog', 'fait']);
 
 function cleanItem(raw) {
@@ -75,7 +78,8 @@ function cleanItem(raw) {
     if (typeof v === 'string') it[k] = v.slice(0, 5000);
     else if (typeof v === 'number' && Number.isFinite(v)) it[k] = v;
   }
-  if (!CHANNELS.has(it.ch)) it.ch = 'fbig';
+  if (OLD_CHANNELS[it.ch]) it.ch = OLD_CHANNELS[it.ch];
+  if (!CHANNELS.has(it.ch)) it.ch = 'fbli';
   if (!STATUSES.has(it.status)) it.status = 'idee';
   return it;
 }
@@ -104,14 +108,20 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const ws = known.has(q.ws) ? q.ws : (workspaces[0] && workspaces[0].id);
       if (!ws) return res.status(200).json({ ws: null, workspaces, items: [], settings: DEFAULT_SETTINGS });
-      const [hash, settingsRaw] = await redis(['HGETALL', kItems(ws)], ['GET', kSettings(ws)]);
+      const [hash, settingsRaw, doneRaw] = await redis(['HGETALL', kItems(ws)], ['GET', kSettings(ws)], ['HGETALL', kDone(ws)]);
       const items = [];
       for (let i = 0; i < (hash || []).length; i += 2) {
-        try { items.push(JSON.parse(hash[i + 1])); } catch { /* entrée illisible ignorée */ }
+        try {
+          const it = JSON.parse(hash[i + 1]);
+          if (OLD_CHANNELS[it.ch]) it.ch = OLD_CHANNELS[it.ch];
+          items.push(it);
+        } catch { /* entrée illisible ignorée */ }
       }
       let settings = DEFAULT_SETTINGS;
       try { if (settingsRaw) settings = JSON.parse(settingsRaw); } catch { /* valeurs par défaut */ }
-      return res.status(200).json({ ws, workspaces, items, settings });
+      const done = {};
+      for (let i = 0; i < (doneRaw || []).length; i += 2) done[doneRaw[i]] = Number(doneRaw[i + 1]) || 1;
+      return res.status(200).json({ ws, workspaces, items, settings, done });
     }
 
     const body = await readBody(req);
@@ -134,6 +144,12 @@ export default async function handler(req, res) {
       }
       const ws = body.ws;
       if (!known.has(ws)) return res.status(400).json({ error: 'Entreprise inconnue.' });
+      if (body.done) {
+        const key = String(body.done.key || '');
+        if (!key || key.length > 200) return res.status(400).json({ error: 'Alerte invalide.' });
+        await redis(body.done.on ? ['HSET', kDone(ws), key, String(Date.now())] : ['HDEL', kDone(ws), key]);
+        return res.status(200).json({ ok: true });
+      }
       if (body.settings) {
         const s = {};
         for (const k of ['tBrevo', 'tFb', 'tIg']) s[k] = Math.max(0, Math.min(999, Number(body.settings[k]) || 0));
