@@ -329,6 +329,9 @@ const inMonth=()=>items.filter(x=>x.date&&x.date.startsWith(monthKey()));
 const visible=arr=>arr.filter(x=>on[x.ch]);
 const sortI=(a,b)=>(a.date+(a.time||'99')).localeCompare(b.date+(b.time||'99'));
 const label=x=>x.ch==='brevo'?((x.plaquette||x.title||'Plaquette ?')+(x.cible?' → '+x.cible:'')):(x.title||'Sujet ?');
+// Envoyé = statut « Publié / envoyé », ou « Programmé » dont la date et l'heure sont passées (Brevo / Meta l'ont envoyé).
+function isSent(x){if(x.status==='fait')return true;if(x.status!=='prog')return false;const n=new Date(),t=ymd(n);
+  if(x.date<t)return true;if(x.date>t)return false;return (x.time||'00:00')<=pad(n.getHours())+':'+pad(n.getMinutes())}
 function counts(arr){let b=0,f=0,i=0;arr.forEach(x=>{if(x.ch==='brevo')b++;if(x.ch==='fb'||x.ch==='fbli')f++;if(x.ch==='li'||x.ch==='fbli')i++});return{b,f,i}}
 
 function alertsFor(){
@@ -354,8 +357,9 @@ function render(){
   if(tab==='site'){renderSite();return}
   $('mTitle').textContent=cur.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
   const m=inMonth(),c=counts(m);
-  const st=[['Mails Brevo',c.b,settings.tBrevo,'var(--brevo)'],['Posts Facebook',c.f,settings.tFb,'var(--fb)'],['Posts LinkedIn',c.i,settings.tIg,'var(--li)']];
-  $('stats').innerHTML=st.map(([n,v,t,col])=>`<div class="stat"><b>${v}<small style="font-size:16px;color:var(--mute)"> / ${t}</small></b><span>${n}</span><div class="meter"><i style="width:${Math.min(100,t?v/t*100:0)}%;background:${col}"></i></div></div>`).join('');
+  const sc=counts(m.filter(isSent));
+  const st=[['Mails Brevo envoyés',sc.b,c.b,settings.tBrevo,'var(--brevo)'],['Posts Facebook publiés',sc.f,c.f,settings.tFb,'var(--fb)'],['Posts LinkedIn publiés',sc.i,c.i,settings.tIg,'var(--li)']];
+  $('stats').innerHTML=st.map(([n,v,p,t,col])=>`<div class="stat"><b>${v}<small style="font-size:16px;color:var(--mute)"> / ${p}</small></b><span>${n}</span><div class="meter"><i style="width:${Math.min(100,p?v/p*100:0)}%;background:${col}"></i></div><span style="display:block;margin-top:6px;font-size:12px">${p-v} à venir${t&&t!==p?' · objectif '+t:''}</span></div>`).join('');
   $('filters').innerHTML=Object.entries(CH).map(([k,v])=>`<button class="chip-f" data-f="${k}" aria-pressed="${on[k]}"><span class="dot" style="background:${v.c}"></span>${v.l}</button>`).join('');
   $('vCal').setAttribute('aria-pressed',view==='cal');$('vList').setAttribute('aria-pressed',view==='list');
   $('view').innerHTML=view==='cal'?calHTML():listHTML();
