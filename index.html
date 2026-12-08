@@ -227,7 +227,7 @@ const on={brevo:true,fb:true,li:true,fbli:true};
 let doneMap={};
 let tasks=[];
 let tab=location.hash==='#site-web'?'site':'contenus';
-const swf={site:'',qui:'',hideDone:false};
+const swf={site:'',hideDone:false};
 
 
 /* ---------- stockage (API Vercel + Redis), un espace par entreprise ---------- */
@@ -399,54 +399,69 @@ function setTab(t){tab=t;try{history.replaceState(null,'',t==='site'?'#site-web'
 function saveTask(t){const i=tasks.findIndex(x=>x.id===t.id);if(i<0)tasks.push(t);else tasks[i]=t;render();pending[pkey(ws,'t:'+t.id)]=JSON.parse(JSON.stringify(t));savePending();saveLocal();flush()}
 function delTask(id){tasks=tasks.filter(x=>x.id!==id);render();pending[pkey(ws,'t:'+id)]=null;savePending();saveLocal();flush()}
 const SITES=['Group','Expert','Georeseaux','Monitoring','Academy','Ancien site','Réseaux sociaux','Tous'];
+const SITEC=[['Georeseaux','#c2410c'],['Monitoring','#0b8f66'],['Academy','#7c3aed'],['Expert','#1664d9'],['Group','#0e6b80'],['Ancien site','#8a5a2b'],['Réseaux sociaux','#d1286d']];
+function siteColor(s){s=s||'';if(s.includes('+')||s==='Tous')return '#5f6670';const f=SITEC.find(([k])=>s.includes(k));return f?f[1]:'#5f6670'}
+const SITE_LEG=[...SITEC,['Plusieurs sites / Tous','#5f6670']];
+function inMonthT(){const a=ymd(cur),b=ymd(new Date(cur.getFullYear(),cur.getMonth()+1,0));return tasks.filter(t=>t.kind!=='continu'&&t.debut&&t.debut<=b&&(t.fin||t.debut)>=a)}
+function tChip(t,today){const late=t.fin&&t.fin<today&&t.statut!=='fait';
+  return `<button class="it${t.statut==='fait'?' done':''}" draggable="true" data-te="${esc(t.id)}" style="--c:${siteColor(t.site)}" title="${esc(t.dates+' · '+t.site+' · '+t.action+' · '+TS[t.statut])}"><span class="sdot" style="background:${late?'var(--bad)':TSC[t.statut]}"></span><span class="t">${esc(t.action)}</span></button>`}
 function renderSite(){
   const today=ymd(new Date());
-  const plan=tasks.filter(t=>t.kind!=='continu'),cont=tasks.filter(t=>t.kind==='continu').sort((a,b)=>(a.ordre||0)-(b.ordre||0));
-  const n={afaire:0,encours:0,fait:0,bloque:0};plan.forEach(t=>n[t.statut]=(n[t.statut]||0)+1);
-  const late=plan.filter(t=>t.fin&&t.fin<today&&t.statut!=='fait').length;
-  const total=plan.length||1;
-  const vis=plan.filter(t=>(!swf.site||(t.site||'').includes(swf.site))&&(!swf.qui||(t.qui||'').toLowerCase().includes(swf.qui))&&!(swf.hideDone&&t.statut==='fait'))
-    .sort((a,b)=>(a.debut||'9').localeCompare(b.debut||'9')||(a.ordre||0)-(b.ordre||0));
-  const groups={};vis.forEach(t=>{const k=(t.debut||'0000-00').slice(0,7);(groups[k]=groups[k]||[]).push(t)});
-  const mname=k=>k==='0000-00'?'Sans date':new Date(+k.slice(0,4),+k.slice(5,7)-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
-  const row=t=>{const isLate=t.fin&&t.fin<today&&t.statut!=='fait',isNow=t.debut&&t.debut<=today&&t.fin>=today&&t.statut!=='fait';
-    return `<div class="task st-${esc(t.statut)}${t.statut==='fait'?' fait':''}${isLate?' late':''}">
-      <select data-ts="${esc(t.id)}" aria-label="Statut" style="color:${TSC[t.statut]||'inherit'}">${Object.entries(TS).map(([k,l])=>`<option value="${k}"${t.statut===k?' selected':''}>${l}</option>`).join('')}</select>
-      <div class="td">${esc(t.dates||'')}</div>
-      <div><div class="ta">${esc(t.action)}${isLate?'<span class="tag late">En retard</span>':''}${isNow?'<span class="tag now">En ce moment</span>':''}</div>
-        <div class="tm"><span class="sitech">${esc(t.site||'—')}</span>${t.qui?' · '+esc(t.qui):''}${t.temps?' · '+esc(t.temps):''}</div></div>
-      <button class="btn sm" data-te="${esc(t.id)}">Modifier</button>
-      ${t.detail?`<details><summary>Détail</summary><p>${esc(t.detail)}</p></details>`:''}
-    </div>`};
-  const pct=k=>(n[k]||0)/total*100;
-  $('paneS').innerHTML=`<div class="sw-head"><div><h1 style="font-size:clamp(30px,4.6vw,48px);text-transform:none">Plan du site web</h1>
-      <div class="sw-bar" aria-hidden="true"><i style="width:${pct('fait')}%;background:var(--ok)"></i><i style="width:${pct('encours')}%;background:var(--fb)"></i><i style="width:${pct('bloque')}%;background:var(--warn)"></i></div></div>
-    <div class="sw-kpis">
-      <div class="stat"><b>${n.fait}<small style="font-size:16px;color:var(--mute)"> / ${plan.length}</small></b><span>Faites</span></div>
-      <div class="stat"><b>${n.encours}</b><span>En cours</span></div>
-      <div class="stat"><b style="color:${late?'var(--bad)':'inherit'}">${late}</b><span>En retard</span></div>
-      <div class="stat"><b>${n.bloque}</b><span>Bloquées</span></div></div></div>
+  const vis=inMonthT().filter(t=>(!swf.site||(t.site||'').includes(swf.site))&&!(swf.hideDone&&t.statut==='fait')).sort((a,b)=>(a.debut).localeCompare(b.debut)||(a.ordre||0)-(b.ordre||0));
+  const m=inMonthT(),n={afaire:0,encours:0,fait:0,bloque:0};m.forEach(t=>n[t.statut]=(n[t.statut]||0)+1);
+  const lateAll=tasks.filter(t=>t.kind!=='continu'&&t.fin&&t.fin<today&&t.statut!=='fait').sort((a,b)=>a.fin.localeCompare(b.fin));
+  const soonD=new Date();soonD.setDate(soonD.getDate()+7);const soon=ymd(soonD);
+  const nowT=tasks.filter(t=>t.kind!=='continu'&&t.statut!=='fait'&&t.debut<=soon&&(t.fin||t.debut)>=today&&t.statut!=='fait');
+  const cont=tasks.filter(t=>t.kind==='continu').sort((a,b)=>(a.ordre||0)-(b.ordre||0));
+  const total=m.length;
+  let body;
+  if(view==='cal'){
+    const y=cur.getFullYear(),mo=cur.getMonth();
+    const start=new Date(y,mo,1-((new Date(y,mo,1).getDay()+6)%7));
+    const endM=new Date(y,mo+1,0);const cells=Math.ceil(((endM-start)/864e5+1)/7)*7;
+    const first=ymd(cur);const by={};
+    vis.forEach(t=>{const k=t.debut<first?first:t.debut;(by[k]=by[k]||[]).push(t)});
+    let h=DOW.map(d=>`<div class="dow">${d}</div>`).join('');
+    for(let i=0;i<cells;i++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i);const s=ymd(d);
+      const cls=['cell'];if(d.getMonth()!==mo)cls.push('out');if(d.getDay()===0||d.getDay()===6)cls.push('we');if(s===today)cls.push('today');
+      h+=`<div class="${cls.join(' ')}" data-sd="${s}"><span class="num">${d.getDate()}</span><button class="add" data-tn="${s}" aria-label="Ajouter une action le ${d.getDate()}">+</button>${(by[s]||[]).map(t=>tChip(t,today)).join('')}</div>`}
+    body=`<div class="grid">${h}</div>`;
+  }else{
+    if(!vis.length)body=`<div class="empty"><b>Aucune action ce mois-ci.</b><button class="btn pri" data-tnew="1">Ajouter une action</button></div>`;
+    else{const g={};vis.forEach(t=>{(g[t.dates||t.debut]=g[t.dates||t.debut]||[]).push(t)});
+      body='<div class="list">'+Object.entries(g).map(([d,arr])=>`<div class="day"><h3 style="text-transform:none">${esc(d)}</h3>${arr.map(t=>{const late=t.fin&&t.fin<today&&t.statut!=='fait';
+        return `<div class="row" style="--c:${siteColor(t.site)}"><span class="h" style="font-size:13px;color:${late?'var(--bad)':TSC[t.statut]}">${late?'Retard':TS[t.statut]}</span><span class="b"><span class="badge" style="--c:${siteColor(t.site)}">${esc(t.site||'—')}</span></span><div><div class="tt"${t.statut==='fait'?' style="text-decoration:line-through;opacity:.6"':''}>${esc(t.action)}</div><div class="meta">${esc([t.qui,t.temps].filter(Boolean).join(' · '))}</div>${t.detail?`<details style="font-size:14px;margin-top:4px"><summary style="cursor:pointer;color:var(--mute);font-size:13px">Détail</summary><p style="margin:6px 0 0;white-space:pre-line">${esc(t.detail)}</p></details>`:''}</div><div class="act" style="display:flex;gap:6px;flex-wrap:wrap"><select data-ts="${esc(t.id)}" aria-label="Statut">${Object.entries(TS).map(([k,l])=>`<option value="${k}"${t.statut===k?' selected':''}>${l}</option>`).join('')}</select><button class="btn sm" data-te="${esc(t.id)}">Ouvrir</button></div></div>`}).join('')}</div>`).join('')+'</div>';}
+  }
+  const al=lateAll.map(t=>`<label class="alert"><input type="checkbox" data-tdone="${esc(t.id)}" aria-label="Marquer comme fait"><span class="ic" style="background:var(--bad)">!</span><div>En retard : <a href="#" data-te="${esc(t.id)}">${esc(t.action)}</a> (${esc(t.dates)})</div></label>`)
+   .concat(nowT.filter(t=>!lateAll.includes(t)).map(t=>`<label class="alert"><input type="checkbox" data-tdone="${esc(t.id)}" aria-label="Marquer comme fait"><span class="ic" style="background:var(--fb)">›</span><div>Cette semaine : <a href="#" data-te="${esc(t.id)}">${esc(t.action)}</a> (${esc(t.dates)})</div></label>`));
+  $('paneS').innerHTML=`<header class="top">
+    <div><h1>${esc(cur.toLocaleDateString('fr-FR',{month:'long',year:'numeric'}))}</h1>
+      <div class="nav"><button class="btn icon" id="sPrev" aria-label="Mois précédent">‹</button><button class="btn sm" id="sToday">Aujourd'hui</button><button class="btn icon" id="sNext" aria-label="Mois suivant">›</button></div></div>
+    <div class="stats" style="grid-template-columns:repeat(4,minmax(0,140px))">
+      ${[['Faites',n.fait,'var(--ok)'],['En cours',n.encours,'var(--fb)'],['À faire',n.afaire,'#9aa2ad'],['Bloquées',n.bloque,'var(--warn)']].map(([l,v,c])=>`<div class="stat"><b>${v}<small style="font-size:16px;color:var(--mute)"> / ${total}</small></b><span>${l}</span><div class="meter"><i style="width:${total?v/total*100:0}%;background:${c}"></i></div></div>`).join('')}
+    </div></header>
   <div class="tools">
     <button class="btn pri" id="tAdd">+ Action</button>
+    <div class="seg" role="group" aria-label="Affichage"><button id="sCal" aria-pressed="${view==='cal'}">Calendrier</button><button id="sList" aria-pressed="${view==='list'}">Liste</button></div>
     <select id="fSite" class="btn sm" aria-label="Filtrer par site"><option value="">Tous les sites</option>${SITES.map(x=>`<option${swf.site===x?' selected':''}>${x}</option>`).join('')}</select>
-    <select id="fQui" class="btn sm" aria-label="Filtrer par personne"><option value="">Tout le monde</option>${[['toi','Toi'],['claude','Claude'],['équipe','Équipe'],['technicien','Techniciens']].map(([v,l])=>`<option value="${v}"${swf.qui===v?' selected':''}>${l}</option>`).join('')}</select>
     <label style="display:inline-flex;gap:8px;align-items:center;font-size:14px;font-weight:600;min-height:44px"><input type="checkbox" id="fHide"${swf.hideDone?' checked':''} style="width:20px;height:20px">Masquer les actions faites</label>
   </div>
-  ${plan.length?'':`<div class="empty"><b>Aucune action pour cette entreprise.</b><button class="btn pri" data-tnew="1">Ajouter une action</button></div>`}
-  ${Object.entries(groups).map(([k,arr])=>`<section class="sw-month"><h3>${esc(mname(k))}</h3>${arr.map(row).join('')}</section>`).join('')}
-  ${plan.length&&!vis.length?'<p class="note">Aucune action avec ces filtres.</p>':''}
-  ${cont.length?`<section class="sw-month"><h3 style="text-transform:none">À faire en continu</h3>${cont.map(t=>`<div class="task" style="grid-template-columns:150px minmax(0,1fr) auto">
-      <div class="td">${esc(t.quand||'')}</div>
-      <div><div class="ta">${esc(t.action)}</div><div class="tm">${t.qui?esc(t.qui):''}${t.temps?' · '+esc(t.temps):''}</div></div>
-      <button class="btn sm" data-te="${esc(t.id)}">Modifier</button>
-      ${t.detail?`<details style="grid-column:2/-1"><summary>Détail</summary><p>${esc(t.detail)}</p></details>`:''}</div>`).join('')}</section>`:''}`;
+  <div class="main"><section aria-live="polite">${body}</section>
+    <aside class="side">
+      <div class="box"><h2>À surveiller</h2>${al.length?al.join(''):'<p class="note" style="margin:0">Rien en retard.</p>'}</div>
+      <div class="box"><h2>En continu</h2>${cont.length?cont.map(t=>`<div class="alert" style="cursor:default"><div><b>${esc(t.action)}</b><br><span style="color:var(--mute)">${esc(t.quand||'')}${t.qui?' · '+esc(t.qui):''}</span> <a href="#" data-te="${esc(t.id)}" style="font-size:13px">Modifier</a></div></div>`).join(''):'<p class="note" style="margin:0">Aucune action en continu.</p>'}</div>
+      <div class="box"><h2>Légende</h2><div class="legend">${SITE_LEG.map(([k,c])=>`<div><span class="badge" style="--c:${c};min-width:14px;height:14px;padding:0"></span>${k}</div>`).join('')}${Object.entries(TS).map(([k,l])=>`<div><span class="sdot" style="background:${TSC[k]};margin:0 3px"></span>${l}</div>`).join('')}<div><span class="sdot" style="background:var(--bad);margin:0 3px"></span>En retard</div></div></div>
+    </aside></div>`;
   $('tAdd').onclick=()=>openTask(null);
+  $('sPrev').onclick=()=>{cur=new Date(cur.getFullYear(),cur.getMonth()-1,1);render()};
+  $('sNext').onclick=()=>{cur=new Date(cur.getFullYear(),cur.getMonth()+1,1);render()};
+  $('sToday').onclick=()=>{const t=new Date();cur=new Date(t.getFullYear(),t.getMonth(),1);render()};
+  $('sCal').onclick=()=>{view='cal';render()};$('sList').onclick=()=>{view='list';render()};
   $('fSite').onchange=e=>{swf.site=e.target.value;renderSite()};
-  $('fQui').onchange=e=>{swf.qui=e.target.value;renderSite()};
   $('fHide').onchange=e=>{swf.hideDone=e.target.checked;renderSite()};
 }
-function openTask(id,draftT){
-  const ex=tasks.find(t=>t.id===(draftT?draftT.id:id));const t=draftT?draftT:ex?Object.assign({},ex):{id:'t'+uid(),kind:'plan',statut:'afaire',debut:ymd(new Date()),fin:ymd(new Date()),dates:'',site:'',action:'',detail:'',qui:'',temps:'',ordre:Date.now()};
+function openTask(id,draftT,dateS){
+  const ex=tasks.find(t=>t.id===(draftT?draftT.id:id));const t=draftT?draftT:ex?Object.assign({},ex):{id:'t'+uid(),kind:'plan',statut:'afaire',debut:dateS||ymd(new Date()),fin:dateS||ymd(new Date()),dates:'',site:'',action:'',detail:'',qui:'',temps:'',ordre:Date.now()};
   const c=t.kind==='continu';
   $('dlg').innerHTML=`<h2 id="dlgT">${ex?'Modifier l’action':'Nouvelle action'}</h2><div class="f">
    <label class="l full">Action<input id="aAct" value="${esc(t.action)}"></label>
@@ -469,7 +484,7 @@ function collectTask(t){const v=id=>$(id)?$(id).value.trim():undefined;const o=O
   return o}
 function wireTask(t,ex){
   $('save').onclick=()=>{const o=collectTask(t);if(!o.action){toast('Écris l’action');return}if(o.kind!=='continu'&&!o.debut){toast('Choisis une date de début');return}
-    if(o.kind!=='continu'&&!o.dates){const a=pd(o.debut),b=pd(o.fin),f=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});o.dates=o.debut===o.fin?f(a):f(a)+' – '+f(b)}
+    if(o.kind!=='continu'&&(!o.dates||o.debut!==t.debut||o.fin!==t.fin)){const a=pd(o.debut),b=pd(o.fin),f=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});o.dates=o.debut===o.fin?f(a):f(a)+' – '+f(b)}
     saveTask(o);close();toast('Action enregistrée')};
   if($('del')){let armed=false;$('del').onclick=()=>{if(!armed){armed=true;$('del').textContent='Confirmer la suppression';return}delTask(t.id);close();toast('Action supprimée')}}
 }
@@ -574,23 +589,29 @@ document.addEventListener('click',e=>{
   const ed=e.target.closest('[data-e]');if(ed&&!e.target.closest('#dlg')){e.preventDefault();e.stopPropagation();openItem(ed.dataset.e);return}
   const a=e.target.closest('[data-act]');if(a){a.dataset.act==='gen'?openGen():openItem(null);return}
   const n=e.target.closest('[data-n]');if(n){openItem(null,n.dataset.n);return}
-  const c=e.target.closest('.cell');if(c&&e.target===c||(c&&e.target.classList.contains('num'))){openItem(null,c.dataset.d)}
+  const c=e.target.closest('.cell');if(c&&(e.target===c||e.target.classList.contains('num'))){if(c.dataset.sd)openTask(null,null,c.dataset.sd);else if(c.dataset.d)openItem(null,c.dataset.d)}
 });
 document.addEventListener('change',e=>{const s=e.target.closest('[data-s]');if(!s)return;const it=items.find(x=>x.id===s.dataset.s);if(it){saveItem(Object.assign({},it,{status:s.value}));toast('Statut : '+ST[s.value])}});
 document.addEventListener('change',async e=>{const c=e.target.closest('[data-al]');if(!c)return;const k=c.dataset.al,v=c.checked;
   if(v)doneMap[k]=Date.now();else delete doneMap[k];saveLocal();render();
   try{await api('PUT',{ws,done:{key:k,on:v}});toast(v?'Marqué comme fait':'Remis à faire')}catch(err){if(err.code!=='auth')toast('Non enregistré, réessaie')}});
-document.addEventListener('change',e=>{const s=e.target.closest('[data-ts]');if(!s)return;const t=tasks.find(x=>x.id===s.dataset.ts);if(t){saveTask(Object.assign({},t,{statut:s.value}));toast('Statut : '+TS[s.value])}});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-te]');if(b){openTask(b.dataset.te);return}if(e.target.closest('[data-tnew]'))openTask(null)});
+document.addEventListener('change',e=>{const d=e.target.closest('[data-tdone]');if(d&&d.checked){const t=tasks.find(x=>x.id===d.dataset.tdone);if(t){saveTask(Object.assign({},t,{statut:'fait'}));toast('Action marquée comme faite')}return}const s=e.target.closest('[data-ts]');if(!s)return;const t=tasks.find(x=>x.id===s.dataset.ts);if(t){saveTask(Object.assign({},t,{statut:s.value}));toast('Statut : '+TS[s.value])}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-te]');if(b){e.preventDefault();openTask(b.dataset.te);return}const tn=e.target.closest('[data-tn]');if(tn){openTask(null,null,tn.dataset.tn);return}if(e.target.closest('[data-tnew]'))openTask(null)});
 $('tabC').onclick=()=>setTab('contenus');$('tabS').onclick=()=>setTab('site');
 addEventListener('hashchange',()=>{const t=location.hash==='#site-web'?'site':'contenus';if(t!==tab){tab=t;render()}});
 let dragId=null;
-document.addEventListener('dragstart',e=>{const it=e.target.closest('.it');if(!it)return;dragId=it.dataset.e;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',dragId)}catch(_){}});
-document.addEventListener('dragover',e=>{const c=e.target.closest('.cell');if(!c||!dragId)return;e.preventDefault();document.querySelectorAll('.cell.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')});
+let dragT=null;
+document.addEventListener('dragstart',e=>{const it=e.target.closest('.it');if(!it)return;if(it.dataset.te){dragT=it.dataset.te;dragId=null;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',dragT)}catch(_){}return}dragId=it.dataset.e;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',dragId)}catch(_){}});
+document.addEventListener('dragover',e=>{const c=e.target.closest('.cell');if(!c||!(dragId||dragT))return;e.preventDefault();document.querySelectorAll('.cell.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')});
 document.addEventListener('dragleave',e=>{const c=e.target.closest('.cell');if(c&&!c.contains(e.relatedTarget))c.classList.remove('over')});
-document.addEventListener('drop',e=>{const c=e.target.closest('.cell');if(!c||!dragId)return;e.preventDefault();c.classList.remove('over');
+document.addEventListener('drop',e=>{const c=e.target.closest('.cell');if(!c)return;
+  if(dragT&&c.dataset.sd){e.preventDefault();c.classList.remove('over');const t=tasks.find(x=>x.id===dragT);dragT=null;
+    if(t&&t.debut!==c.dataset.sd){const delta=Math.round((pd(c.dataset.sd)-pd(t.debut))/864e5);const f=new Date(pd(t.fin||t.debut));f.setDate(f.getDate()+delta);
+      const nf=ymd(f),a=pd(c.dataset.sd),fm=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+      saveTask(Object.assign({},t,{debut:c.dataset.sd,fin:nf,dates:c.dataset.sd===nf?fm(a):fm(a)+' – '+fm(f)}));toast('Déplacée au '+fmtShort(c.dataset.sd))}return}
+  if(!dragId)return;e.preventDefault();c.classList.remove('over');
   const it=items.find(x=>x.id===dragId);dragId=null;if(it&&it.date!==c.dataset.d){saveItem(Object.assign({},it,{date:c.dataset.d}));toast('Déplacé au '+fmtShort(c.dataset.d))}});
-document.addEventListener('dragend',()=>{dragId=null;document.querySelectorAll('.cell.over').forEach(x=>x.classList.remove('over'))});
+document.addEventListener('dragend',()=>{dragId=null;dragT=null;document.querySelectorAll('.cell.over').forEach(x=>x.classList.remove('over'))});
 
 loadLocal();render();connect();
 }
