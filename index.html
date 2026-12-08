@@ -50,6 +50,32 @@ h1{font:800 clamp(34px,5.5vw,56px)/1 "Sofia Sans Condensed",sans-serif;margin:0;
 .chip-f{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:none;font-size:14px;font-weight:600}
 .chip-f[aria-pressed=false]{opacity:.45;text-decoration:line-through}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin:0 0 18px}
+.tabs button{border:0;background:none;min-height:46px;padding:0 18px;font-weight:700;font-size:16px;color:var(--mute);border-bottom:3px solid transparent;margin-bottom:-2px;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.sw-head{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:16px}
+.sw-kpis{display:flex;flex-wrap:wrap;gap:10px}
+.sw-kpis .stat{min-width:120px}
+.sw-bar{display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--line);margin-top:14px;max-width:520px}
+.sw-bar i{display:block;height:100%}
+.sw-month{margin-top:26px}
+.sw-month h3{font:800 24px/1.1 "Sofia Sans Condensed",sans-serif;margin:0 0 10px;text-transform:capitalize}
+.task{display:grid;grid-template-columns:150px 110px minmax(0,1fr) auto;gap:6px 14px;align-items:start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--bg)}
+.task.fait{opacity:.6}.task.fait .ta{text-decoration:line-through}
+.task.late{border-color:var(--bad);border-left:4px solid var(--bad)}
+.task select{min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:14px;font-weight:600;padding:0 6px;width:100%}
+.task .td{font-size:13px;font-weight:600;color:var(--mute);padding-top:9px}
+.task .ta{font-weight:700;padding-top:7px}
+.task .tm{font-size:13px;color:var(--mute);margin-top:2px}
+.task details{grid-column:3/-1;font-size:14px;color:var(--ink)}
+.task summary{cursor:pointer;color:var(--mute);font-size:13px;font-weight:600}
+.task details p{margin:6px 0 0;white-space:pre-line}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.tag.late{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.tag.now{background:color-mix(in srgb,var(--fb) 15%,transparent);color:var(--fb)}
+.sitech{display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--panel)}
+.st-afaire{border-left:4px solid #9aa2ad}.st-encours{border-left:4px solid var(--fb)}.st-bloque{border-left:4px solid var(--warn)}.st-fait{border-left:4px solid var(--ok)}
+@media(max-width:700px){.task{grid-template-columns:minmax(0,1fr)}.task details{grid-column:1}.task .td,.task .ta{padding-top:0}}
 .wsbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
 .wsbar select{min-height:44px;border:2px solid var(--ink);border-radius:10px;background:var(--bg);font-weight:700;font-size:17px;padding:0 12px;max-width:100%}
 .wsbar .lbl{font-size:13px;font-weight:600;color:var(--mute)}
@@ -133,7 +159,9 @@ textarea{resize:vertical;min-height:110px!important}
 </head>
 <body>
 <div class="wrap">
-  <div class="wsbar"><label class="lbl" for="wsSel">Entreprise</label><select id="wsSel"></select><button class="btn sm" id="wsAdd">+ Entreprise</button><button class="btn sm" id="wsRen">Renommer</button></div>
+  <div class="wsbar"><label class="lbl" for="wsSel">Entreprise</label><select id="wsSel"></select><button class="btn sm" id="wsAdd">+ Entreprise</button><button class="btn sm" id="wsRen">Renommer</button><span class="sync" id="sync" style="margin-left:auto"><span class="dot" style="background:var(--mute)"></span>Chargement…</span></div>
+  <div class="tabs" role="tablist"><button role="tab" id="tabC" aria-selected="true">Contenus</button><button role="tab" id="tabS" aria-selected="false">Site web</button></div>
+  <div id="paneC">
   <header class="top">
     <div>
       <h1 id="mTitle">Planning</h1>
@@ -157,7 +185,6 @@ textarea{resize:vertical;min-height:110px!important}
     <span class="sp"></span>
     <button class="btn sm" id="csvBtn">Copier en CSV</button>
     <button class="btn sm" id="setBtn">Objectifs</button>
-    <span class="sync" id="sync"><span class="dot" style="background:var(--mute)"></span>Chargement…</span>
   </div>
 
   <div class="main">
@@ -167,6 +194,8 @@ textarea{resize:vertical;min-height:110px!important}
       <div class="box"><h2>Légende</h2><div class="legend" id="legend"></div></div>
     </aside>
   </div>
+  </div>
+  <div id="paneS" hidden></div>
 </div>
 
 <div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="dlg" id="dlg"></div></div>
@@ -196,6 +225,9 @@ let cur=new Date();cur=new Date(cur.getFullYear(),cur.getMonth(),1);
 let view=innerWidth<700?'list':'cal';
 const on={brevo:true,fb:true,li:true,fbli:true};
 let doneMap={};
+let tasks=[];
+let tab=location.hash==='#site-web'?'site':'contenus';
+const swf={site:'',qui:'',hideDone:false};
 
 
 /* ---------- stockage (API Vercel + Redis), un espace par entreprise ---------- */
@@ -205,8 +237,8 @@ let ws='';try{ws=localStorage.getItem(WSK)||''}catch(e){}
 let workspaces=[];
 let pending={};try{pending=JSON.parse(localStorage.getItem(PK)||'{}')||{}}catch(e){}
 const LK=()=>'planif-vercel-cache-'+(ws||'none');
-function loadLocal(){items=[];try{const s=JSON.parse(localStorage.getItem(LK())||'null');if(s){items=Array.isArray(s.items)?s.items.map(norm):[];doneMap=s.done||{};Object.assign(settings,s.settings||{});if(Array.isArray(s.workspaces))workspaces=s.workspaces}}catch(e){}}
-function saveLocal(){try{localStorage.setItem(LK(),JSON.stringify({items,settings,workspaces,done:doneMap}))}catch(e){}}
+function loadLocal(){items=[];try{const s=JSON.parse(localStorage.getItem(LK())||'null');if(s){items=Array.isArray(s.items)?s.items.map(norm):[];doneMap=s.done||{};tasks=Array.isArray(s.tasks)?s.tasks:[];Object.assign(settings,s.settings||{});if(Array.isArray(s.workspaces))workspaces=s.workspaces}}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LK(),JSON.stringify({items,settings,workspaces,done:doneMap,tasks}))}catch(e){}}
 const savePending=()=>{try{localStorage.setItem(PK,JSON.stringify(pending))}catch(e){}};
 function setSync(t,c){$('sync').innerHTML='<span class="dot" style="background:'+c+'"></span>'+esc(t)}
 let needPw=false;
@@ -231,7 +263,7 @@ async function flush(){
   while(Object.keys(pending).length&&!needPw){
     const k=Object.keys(pending)[0],data=pending[k],[w,id]=[k.slice(0,k.indexOf('|')),k.slice(k.indexOf('|')+1)];
     setSync('Envoi… ('+Object.keys(pending).length+')','var(--warn)');
-    try{await api(data?'PUT':'DELETE',data?{ws:w,item:data}:null,data?null:{ws:w,id});if(pending[k]===data){delete pending[k];savePending()}fails=0}
+    try{if(id.startsWith('t:')){const tid=id.slice(2);await api(data?'PUT':'DELETE',data?{ws:w,task:data}:null,data?null:{ws:w,task:tid})}else await api(data?'PUT':'DELETE',data?{ws:w,item:data}:null,data?null:{ws:w,id});if(pending[k]===data){delete pending[k];savePending()}fails=0}
     catch(e){if(e.code==='auth')break;if(e.code==='http_400'){delete pending[k];savePending();continue}if(++fails>4){toast('Serveur injoignable. Rien n’est perdu, nouvel essai bientôt.');break}await new Promise(r=>setTimeout(r,700*fails))}
   }
   flushing=false;
@@ -253,9 +285,11 @@ async function refresh(force){
     if(ws!==(d.ws||asked))return;
     const map=new Map((d.items||[]).map(x=>[x.id,norm(x)]));
     doneMap=d.done&&typeof d.done==='object'?d.done:{};
-    for(const [k,v] of Object.entries(pending)){if(!k.startsWith(ws+'|'))continue;const id=k.slice(ws.length+1);if(v)map.set(id,v);else map.delete(id)}
+    const tmap=new Map((d.tasks||[]).map(t=>[t.id,t]));
+    for(const [k,v] of Object.entries(pending)){if(!k.startsWith(ws+'|'))continue;const id=k.slice(ws.length+1);if(id.startsWith('t:')){if(v)tmap.set(id.slice(2),v);else tmap.delete(id.slice(2))}else if(v)map.set(id,v);else map.delete(id)}
+    tasks=[...tmap.values()];
     const next=[...map.values()];
-    const sig=ws+JSON.stringify(doneMap)+JSON.stringify(next)+JSON.stringify(d.settings||{})+JSON.stringify(workspaces);
+    const sig=ws+JSON.stringify(tasks)+JSON.stringify(doneMap)+JSON.stringify(next)+JSON.stringify(d.settings||{})+JSON.stringify(workspaces);
     if(d.settings)Object.assign(settings,d.settings);
     if(sig!==lastSig){lastSig=sig;items=next;saveLocal();render()}
     if(!Object.keys(pending).length)setSync('Synchronisé','var(--ok)');else flush();
@@ -268,7 +302,7 @@ function drawWs(){
 }
 function switchWs(id){
   if(!id||id===ws)return;ws=id;try{localStorage.setItem(WSK,ws)}catch(e){}
-  settings={tBrevo:0,tFb:0,tIg:0};doneMap={};lastSig='';loadLocal();render();refresh();
+  settings={tBrevo:0,tFb:0,tIg:0};doneMap={};tasks=[];lastSig='';loadLocal();render();refresh();
 }
 function wsDialog(mode){
   const curW=workspaces.find(w=>w.id===ws);
@@ -316,7 +350,8 @@ function alertsFor(){
 
 /* ---------- rendu ---------- */
 function render(){
-  drawWs();
+  drawWs();applyTab();
+  if(tab==='site'){renderSite();return}
   $('mTitle').textContent=cur.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
   const m=inMonth(),c=counts(m);
   const st=[['Mails Brevo',c.b,settings.tBrevo,'var(--brevo)'],['Posts Facebook',c.f,settings.tFb,'var(--fb)'],['Posts LinkedIn',c.i,settings.tIg,'var(--li)']];
@@ -350,7 +385,93 @@ function listHTML(){
   if(!m.length)return `<div class="empty"><b>Rien de prévu.</b><div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn pri" data-act="gen">Remplir le mois</button><button class="btn" data-act="new">Ajouter un contenu</button></div></div>`;
   const g={};m.forEach(x=>{(g[x.date]=g[x.date]||[]).push(x)});
   return '<div class="list">'+Object.entries(g).map(([d,arr])=>`<div class="day"><h3>${fmtLong(d)}</h3>${arr.map(x=>{const v=CH[x.ch]||CH.fb;
-    return `<div class="row" style="--c:${v.c}"><span class="h">${esc(x.time||'--:--')}</span><span class="b"><span class="badge" style="--c:${v.c}">${v.l}</span></span><div><div class="tt">${esc(x.ch==='brevo'?(x.plaquette||x.title||'Plaquette ?'):(x.title||'Sujet ?'))}</div><div class="meta">${x.ch==='brevo'?esc(x.cible?'Pour : '+x.cible:'Cible ?'):esc((x.fmt||'')+(x.cta?' · → '+x.cta:''))}</div></div><div class="act" style="display:flex;gap:6px;flex-wrap:wrap"><select data-s="${esc(x.id)}" aria-label="Statut">${Object.entries(ST).map(([k,l])=>`<option value="${k}"${x.status===k?' selected':''}>${l}</option>`).join('')}</select><button class="btn sm" data-e="${esc(x.id)}">Ouvrir</button></div></div>`}).join('')}</div>`).join('')+'</div>';
+    return `<div class="row" style="--c:${v.c}"><span class="h">${esc(x.time||'--:--')}</span><span class="b"><span class="badge" style="--c:${v.c}">${v.l}</span></span><div><div class="tt">${esc(x.ch==='brevo'?(x.plaquette||x.title||'Plaquette ?'):(x.title||'Sujet ?'))}</div><div class="meta">${x.ch==='brevo'?esc(x.cible?'Pour : '+x.cible:'Cible ?'):esc(x.fmt||'')}</div></div><div class="act" style="display:flex;gap:6px;flex-wrap:wrap"><select data-s="${esc(x.id)}" aria-label="Statut">${Object.entries(ST).map(([k,l])=>`<option value="${k}"${x.status===k?' selected':''}>${l}</option>`).join('')}</select><button class="btn sm" data-e="${esc(x.id)}">Ouvrir</button></div></div>`}).join('')}</div>`).join('')+'</div>';
+}
+
+/* ---------- onglet Site web ---------- */
+const TS={afaire:'À faire',encours:'En cours',fait:'Fait',bloque:'Bloqué'};
+const TSC={afaire:'#9aa2ad',encours:'var(--fb)',fait:'var(--ok)',bloque:'var(--warn)'};
+function applyTab(){
+  $('paneC').hidden=tab!=='contenus';$('paneS').hidden=tab!=='site';
+  $('tabC').setAttribute('aria-selected',tab==='contenus');$('tabS').setAttribute('aria-selected',tab==='site');
+}
+function setTab(t){tab=t;try{history.replaceState(null,'',t==='site'?'#site-web':location.pathname)}catch(e){}render()}
+function saveTask(t){const i=tasks.findIndex(x=>x.id===t.id);if(i<0)tasks.push(t);else tasks[i]=t;render();pending[pkey(ws,'t:'+t.id)]=JSON.parse(JSON.stringify(t));savePending();saveLocal();flush()}
+function delTask(id){tasks=tasks.filter(x=>x.id!==id);render();pending[pkey(ws,'t:'+id)]=null;savePending();saveLocal();flush()}
+const SITES=['Group','Expert','Georeseaux','Monitoring','Academy','Ancien site','Réseaux sociaux','Tous'];
+function renderSite(){
+  const today=ymd(new Date());
+  const plan=tasks.filter(t=>t.kind!=='continu'),cont=tasks.filter(t=>t.kind==='continu').sort((a,b)=>(a.ordre||0)-(b.ordre||0));
+  const n={afaire:0,encours:0,fait:0,bloque:0};plan.forEach(t=>n[t.statut]=(n[t.statut]||0)+1);
+  const late=plan.filter(t=>t.fin&&t.fin<today&&t.statut!=='fait').length;
+  const total=plan.length||1;
+  const vis=plan.filter(t=>(!swf.site||(t.site||'').includes(swf.site))&&(!swf.qui||(t.qui||'').toLowerCase().includes(swf.qui))&&!(swf.hideDone&&t.statut==='fait'))
+    .sort((a,b)=>(a.debut||'9').localeCompare(b.debut||'9')||(a.ordre||0)-(b.ordre||0));
+  const groups={};vis.forEach(t=>{const k=(t.debut||'0000-00').slice(0,7);(groups[k]=groups[k]||[]).push(t)});
+  const mname=k=>k==='0000-00'?'Sans date':new Date(+k.slice(0,4),+k.slice(5,7)-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+  const row=t=>{const isLate=t.fin&&t.fin<today&&t.statut!=='fait',isNow=t.debut&&t.debut<=today&&t.fin>=today&&t.statut!=='fait';
+    return `<div class="task st-${esc(t.statut)}${t.statut==='fait'?' fait':''}${isLate?' late':''}">
+      <select data-ts="${esc(t.id)}" aria-label="Statut" style="color:${TSC[t.statut]||'inherit'}">${Object.entries(TS).map(([k,l])=>`<option value="${k}"${t.statut===k?' selected':''}>${l}</option>`).join('')}</select>
+      <div class="td">${esc(t.dates||'')}</div>
+      <div><div class="ta">${esc(t.action)}${isLate?'<span class="tag late">En retard</span>':''}${isNow?'<span class="tag now">En ce moment</span>':''}</div>
+        <div class="tm"><span class="sitech">${esc(t.site||'—')}</span>${t.qui?' · '+esc(t.qui):''}${t.temps?' · '+esc(t.temps):''}</div></div>
+      <button class="btn sm" data-te="${esc(t.id)}">Modifier</button>
+      ${t.detail?`<details><summary>Détail</summary><p>${esc(t.detail)}</p></details>`:''}
+    </div>`};
+  const pct=k=>(n[k]||0)/total*100;
+  $('paneS').innerHTML=`<div class="sw-head"><div><h1 style="font-size:clamp(30px,4.6vw,48px);text-transform:none">Plan du site web</h1>
+      <div class="sw-bar" aria-hidden="true"><i style="width:${pct('fait')}%;background:var(--ok)"></i><i style="width:${pct('encours')}%;background:var(--fb)"></i><i style="width:${pct('bloque')}%;background:var(--warn)"></i></div></div>
+    <div class="sw-kpis">
+      <div class="stat"><b>${n.fait}<small style="font-size:16px;color:var(--mute)"> / ${plan.length}</small></b><span>Faites</span></div>
+      <div class="stat"><b>${n.encours}</b><span>En cours</span></div>
+      <div class="stat"><b style="color:${late?'var(--bad)':'inherit'}">${late}</b><span>En retard</span></div>
+      <div class="stat"><b>${n.bloque}</b><span>Bloquées</span></div></div></div>
+  <div class="tools">
+    <button class="btn pri" id="tAdd">+ Action</button>
+    <select id="fSite" class="btn sm" aria-label="Filtrer par site"><option value="">Tous les sites</option>${SITES.map(x=>`<option${swf.site===x?' selected':''}>${x}</option>`).join('')}</select>
+    <select id="fQui" class="btn sm" aria-label="Filtrer par personne"><option value="">Tout le monde</option>${[['toi','Toi'],['claude','Claude'],['équipe','Équipe'],['technicien','Techniciens']].map(([v,l])=>`<option value="${v}"${swf.qui===v?' selected':''}>${l}</option>`).join('')}</select>
+    <label style="display:inline-flex;gap:8px;align-items:center;font-size:14px;font-weight:600;min-height:44px"><input type="checkbox" id="fHide"${swf.hideDone?' checked':''} style="width:20px;height:20px">Masquer les actions faites</label>
+  </div>
+  ${plan.length?'':`<div class="empty"><b>Aucune action pour cette entreprise.</b><button class="btn pri" data-tnew="1">Ajouter une action</button></div>`}
+  ${Object.entries(groups).map(([k,arr])=>`<section class="sw-month"><h3>${esc(mname(k))}</h3>${arr.map(row).join('')}</section>`).join('')}
+  ${plan.length&&!vis.length?'<p class="note">Aucune action avec ces filtres.</p>':''}
+  ${cont.length?`<section class="sw-month"><h3 style="text-transform:none">À faire en continu</h3>${cont.map(t=>`<div class="task" style="grid-template-columns:150px minmax(0,1fr) auto">
+      <div class="td">${esc(t.quand||'')}</div>
+      <div><div class="ta">${esc(t.action)}</div><div class="tm">${t.qui?esc(t.qui):''}${t.temps?' · '+esc(t.temps):''}</div></div>
+      <button class="btn sm" data-te="${esc(t.id)}">Modifier</button>
+      ${t.detail?`<details style="grid-column:2/-1"><summary>Détail</summary><p>${esc(t.detail)}</p></details>`:''}</div>`).join('')}</section>`:''}`;
+  $('tAdd').onclick=()=>openTask(null);
+  $('fSite').onchange=e=>{swf.site=e.target.value;renderSite()};
+  $('fQui').onchange=e=>{swf.qui=e.target.value;renderSite()};
+  $('fHide').onchange=e=>{swf.hideDone=e.target.checked;renderSite()};
+}
+function openTask(id,draftT){
+  const ex=tasks.find(t=>t.id===(draftT?draftT.id:id));const t=draftT?draftT:ex?Object.assign({},ex):{id:'t'+uid(),kind:'plan',statut:'afaire',debut:ymd(new Date()),fin:ymd(new Date()),dates:'',site:'',action:'',detail:'',qui:'',temps:'',ordre:Date.now()};
+  const c=t.kind==='continu';
+  $('dlg').innerHTML=`<h2 id="dlgT">${ex?'Modifier l’action':'Nouvelle action'}</h2><div class="f">
+   <label class="l full">Action<input id="aAct" value="${esc(t.action)}"></label>
+   <label class="l">Type<select id="aKind"><option value="plan"${!c?' selected':''}>Planifiée</option><option value="continu"${c?' selected':''}>En continu</option></select></label>
+   <label class="l">Statut<select id="aSt">${Object.entries(TS).map(([k,l])=>`<option value="${k}"${t.statut===k?' selected':''}>${l}</option>`).join('')}</select></label>
+   <label class="l">${c?'Quand':'Dates (texte affiché)'}<input id="aDates" value="${esc(c?t.quand:t.dates)}" placeholder="${c?'Chaque semaine':'14 – 20 déc.'}"></label>
+   <label class="l">Site<input id="aSite" list="dlSite" value="${esc(t.site)}"></label><datalist id="dlSite">${SITES.map(x=>`<option value="${x}">`).join('')}</datalist>
+   ${c?'':`<label class="l">Début<input type="date" id="aDeb" value="${esc(t.debut)}"></label><label class="l">Fin<input type="date" id="aFin" value="${esc(t.fin)}"></label>`}
+   <label class="l">Qui<input id="aQui" value="${esc(t.qui)}" placeholder="Toi, Claude, équipe…"></label>
+   <label class="l">Temps<input id="aTps" value="${esc(t.temps)}" placeholder="1 h"></label>
+   <label class="l full">Détail<textarea id="aDet">${esc(t.detail)}</textarea></label>
+  </div><div class="foot"><div>${ex?'<button class="btn danger" id="del">Supprimer</button>':''}</div><div><button class="btn" id="cancel">Annuler</button><button class="btn pri" id="save">Enregistrer</button></div></div>`;
+  $('ov').classList.add('on');setTimeout(()=>$('aAct').focus(),30);$('cancel').onclick=close;
+  $('aKind').onchange=()=>{const k=$('aKind').value;const o=collectTask(t);o.kind=k;openTask(null,o)};
+  wireTask(t,ex);
+}
+function collectTask(t){const v=id=>$(id)?$(id).value.trim():undefined;const o=Object.assign({},t);
+  o.action=v('aAct');o.statut=v('aSt');o.site=v('aSite');o.qui=v('aQui');o.temps=v('aTps');o.detail=$('aDet').value;
+  if(o.kind==='continu')o.quand=v('aDates');else{o.dates=v('aDates');o.debut=v('aDeb')||'';o.fin=v('aFin')||o.debut;if(o.fin<o.debut)o.fin=o.debut}
+  return o}
+function wireTask(t,ex){
+  $('save').onclick=()=>{const o=collectTask(t);if(!o.action){toast('Écris l’action');return}if(o.kind!=='continu'&&!o.debut){toast('Choisis une date de début');return}
+    if(o.kind!=='continu'&&!o.dates){const a=pd(o.debut),b=pd(o.fin),f=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});o.dates=o.debut===o.fin?f(a):f(a)+' – '+f(b)}
+    saveTask(o);close();toast('Action enregistrée')};
+  if($('del')){let armed=false;$('del').onclick=()=>{if(!armed){armed=true;$('del').textContent='Confirmer la suppression';return}delTask(t.id);close();toast('Action supprimée')}}
 }
 
 /* ---------- fiche contenu ---------- */
@@ -370,8 +491,7 @@ function draw(isNew){
    ${br?`<label class="l full">Plaquette<input id="fPlq" list="dlPlq" value="${esc(x.plaquette||x.title)}" autocomplete="off"></label><datalist id="dlPlq">${uniq('plaquette')}</datalist>
    <label class="l full">Cible<input id="fCib" list="dlCib" value="${esc(x.cible)}" autocomplete="off"></label><datalist id="dlCib">${uniq('cible')}</datalist>`
    :`<label class="l full">Sujet<input id="fTitle" value="${esc(x.title)}"></label>
-   <label class="l">Format<input id="fFmt" list="dlFmt" value="${esc(x.fmt||v.f[0])}" autocomplete="off"></label><datalist id="dlFmt">${v.f.map(f=>`<option value="${esc(f)}">`).join('')}</datalist>
-   <label class="l full">Appel à l’action<input id="fCta" value="${esc(x.cta)}" placeholder="Ex. Page toiture, formulaire de contact…"></label>`}
+   <label class="l">Format<select id="fFmt">${v.f.map(f=>`<option${x.fmt===f?' selected':''}>${f}</option>`).join('')}</select></label>`}
    <label class="l">Statut<select id="fSt">${Object.entries(ST).map(([k,l])=>`<option value="${k}"${x.status===k?' selected':''}>${l}</option>`).join('')}</select></label>
    <label class="l">Date<input type="date" id="fDate" value="${esc(x.date)}"></label>
    <label class="l">Heure<input type="time" id="fTime" value="${esc(x.time||'')}"></label>
@@ -380,7 +500,7 @@ function draw(isNew){
   <div><button class="btn" id="cancel">Annuler</button><button class="btn pri" id="save">Enregistrer</button></div></div>`;
   $('ov').classList.add('on');
   setTimeout(()=>($('fPlq')||$('fTitle')).focus(),30);
-  $('dlg').querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{collect();draft.ch=b.dataset.ch;if(!draft.fmt||draft.fmt==='Plaquette'||draft.ch==='brevo')draft.fmt=CH[draft.ch].f[0];draw(isNew)});
+  $('dlg').querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{collect();draft.ch=b.dataset.ch;if(!CH[draft.ch].f.includes(draft.fmt))draft.fmt=CH[draft.ch].f[0];draw(isNew)});
   $('cancel').onclick=close;
   $('save').onclick=()=>{collect();if(!draft.date){toast('Choisis une date');return}const saved=draft;saveItem(saved);close();
     const d=pd(saved.date);if(d.getMonth()!==cur.getMonth()||d.getFullYear()!==cur.getFullYear()){cur=new Date(d.getFullYear(),d.getMonth(),1);render()}toast('Enregistré')};
@@ -390,7 +510,7 @@ function draw(isNew){
 function collect(){const g=id=>$(id)?$(id).value.trim():undefined;const d=draft;
   d.date=g('fDate');d.time=g('fTime');d.status=g('fSt');
   if($('fPlq')){d.plaquette=g('fPlq');d.cible=g('fCib');d.title=d.plaquette;d.fmt='Plaquette'}
-  if($('fTitle')){d.title=g('fTitle');d.fmt=g('fFmt');d.cta=g('fCta')}
+  if($('fTitle')){d.title=g('fTitle');d.fmt=g('fFmt')}
   Object.keys(d).forEach(k=>d[k]===undefined&&delete d[k])}
 function close(){$('ov').classList.remove('on');$('dlg').innerHTML='';draft=null}
 
@@ -433,8 +553,8 @@ function openSet(){
 /* ---------- CSV ---------- */
 async function copyCSV(){
   const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
-  const rows=[['Date','Heure','Canal','Statut','Plaquette / sujet','Cible','Format','Appel à l’action']]
-   .concat(inMonth().sort(sortI).map(x=>[x.date,x.time,CH[x.ch]?.n,ST[x.status],x.ch==='brevo'?(x.plaquette||x.title):x.title,x.cible,x.fmt,x.cta]));
+  const rows=[['Date','Heure','Canal','Statut','Plaquette / sujet','Cible','Format']]
+   .concat(inMonth().sort(sortI).map(x=>[x.date,x.time,CH[x.ch]?.n,ST[x.status],x.ch==='brevo'?(x.plaquette||x.title):x.title,x.cible,x.fmt]));
   const csv=rows.map(r=>r.map(q).join(';')).join('\n');
   try{await navigator.clipboard.writeText(csv);toast('CSV copié : colle-le dans Excel ou Google Sheets')}
   catch(e){$('dlg').innerHTML=`<h2 id="dlgT">CSV du mois</h2><textarea style="width:100%;min-height:240px" readonly>${esc(csv)}</textarea><div class="foot"><div></div><button class="btn" id="cancel">Fermer</button></div>`;$('ov').classList.add('on');$('cancel').onclick=close}
@@ -460,6 +580,10 @@ document.addEventListener('change',e=>{const s=e.target.closest('[data-s]');if(!
 document.addEventListener('change',async e=>{const c=e.target.closest('[data-al]');if(!c)return;const k=c.dataset.al,v=c.checked;
   if(v)doneMap[k]=Date.now();else delete doneMap[k];saveLocal();render();
   try{await api('PUT',{ws,done:{key:k,on:v}});toast(v?'Marqué comme fait':'Remis à faire')}catch(err){if(err.code!=='auth')toast('Non enregistré, réessaie')}});
+document.addEventListener('change',e=>{const s=e.target.closest('[data-ts]');if(!s)return;const t=tasks.find(x=>x.id===s.dataset.ts);if(t){saveTask(Object.assign({},t,{statut:s.value}));toast('Statut : '+TS[s.value])}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-te]');if(b){openTask(b.dataset.te);return}if(e.target.closest('[data-tnew]'))openTask(null)});
+$('tabC').onclick=()=>setTab('contenus');$('tabS').onclick=()=>setTab('site');
+addEventListener('hashchange',()=>{const t=location.hash==='#site-web'?'site':'contenus';if(t!==tab){tab=t;render()}});
 let dragId=null;
 document.addEventListener('dragstart',e=>{const it=e.target.closest('.it');if(!it)return;dragId=it.dataset.e;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',dragId)}catch(_){}});
 document.addEventListener('dragover',e=>{const c=e.target.closest('.cell');if(!c||!dragId)return;e.preventDefault();document.querySelectorAll('.cell.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')});

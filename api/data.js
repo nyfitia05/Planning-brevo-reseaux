@@ -4,10 +4,13 @@
 // PUT {ws, item}          -> enregistre ou remplace un contenu
 // PUT {ws, settings}      -> enregistre les objectifs du mois
 // PUT {ws, done:{key,on}} -> coche / décoche une alerte « À surveiller »
+// PUT {ws, task}          -> enregistre une action de l'onglet Site web
+// DELETE ?ws=…&task=…     -> supprime une action du Site web
 // PUT {workspace:{name}}  -> crée une entreprise ; avec id : la renomme
 // DELETE ?ws=…&id=…       -> supprime un contenu
 import { timingSafeEqual } from 'node:crypto';
 import { SEED_ITEMS, SEED_SETTINGS } from './_seed.js';
+import { SEED_TASKS, SEED_TASKS_WS } from './_tasks.js';
 
 const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -18,6 +21,8 @@ const K_SEEDED = 'planning:seeded';
 const kItems = (ws) => `planning:ws:${ws}:items`;
 const kSettings = (ws) => `planning:ws:${ws}:settings`;
 const kDone = (ws) => `planning:ws:${ws}:done`;
+const kTasks = (ws) => `planning:ws:${ws}:tasks`;
+const K_TASKS_SEEDED = 'planning:tasks-seeded';
 const DEFAULT_SETTINGS = { tBrevo: 2, tFb: 12, tIg: 12 };
 const FIRST_WS = { id: 'water-leak-group', name: 'Water Leak Group' };
 
@@ -51,6 +56,30 @@ async function seedOnce() {
     ['HSET', kItems(FIRST_WS.id), ...args],
     ['SET', kSettings(FIRST_WS.id), JSON.stringify(SEED_SETTINGS), 'NX'],
   );
+}
+
+// Plan du site web : chargé une fois dans Water Leak Group.
+async function seedTasksOnce(workspaces) {
+  if (!workspaces.some((w) => w.id === SEED_TASKS_WS)) return;
+  const [first] = await redis(['SET', K_TASKS_SEEDED, '1', 'NX']);
+  if (first !== 'OK') return;
+  const args = [];
+  for (const t of SEED_TASKS) args.push(t.id, JSON.stringify(t));
+  await redis(['HSET', kTasks(SEED_TASKS_WS), ...args]);
+}
+
+const TASK_STATUS = new Set(['afaire', 'encours', 'fait', 'bloque']);
+function cleanTask(raw) {
+  if (!raw || typeof raw !== 'object' || !ID_RE.test(raw.id || '')) return null;
+  const t = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'string') t[k] = v.slice(0, 3000);
+    else if (typeof v === 'number' && Number.isFinite(v)) t[k] = v;
+  }
+  if (!TASK_STATUS.has(t.statut)) t.statut = 'afaire';
+  if (t.kind !== 'continu') t.kind = 'plan';
+  if (!String(t.action || '').trim()) return null;
+  return t;
 }
 
 async function getWorkspaces() {
@@ -102,13 +131,14 @@ export default async function handler(req, res) {
   try {
     await seedOnce();
     const workspaces = await getWorkspaces();
+    await seedTasksOnce(workspaces);
     const known = new Set(workspaces.map((w) => w.id));
     const q = req.query || {};
 
     if (req.method === 'GET') {
       const ws = known.has(q.ws) ? q.ws : (workspaces[0] && workspaces[0].id);
       if (!ws) return res.status(200).json({ ws: null, workspaces, items: [], settings: DEFAULT_SETTINGS });
-      const [hash, settingsRaw, doneRaw] = await redis(['HGETALL', kItems(ws)], ['GET', kSettings(ws)], ['HGETALL', kDone(ws)]);
+      const [hash, settingsRaw, doneRaw, tasksRaw] = await redis(['HGETALL', kItems(ws)], ['GET', kSettings(ws)], ['HGETALL', kDone(ws)], ['HGETALL', kTasks(ws)]);
       const items = [];
       for (let i = 0; i < (hash || []).length; i += 2) {
         try {
@@ -121,7 +151,11 @@ export default async function handler(req, res) {
       try { if (settingsRaw) settings = JSON.parse(settingsRaw); } catch { /* valeurs par défaut */ }
       const done = {};
       for (let i = 0; i < (doneRaw || []).length; i += 2) done[doneRaw[i]] = Number(doneRaw[i + 1]) || 1;
-      return res.status(200).json({ ws, workspaces, items, settings, done });
+      const tasks = [];
+      for (let i = 0; i < (tasksRaw || []).length; i += 2) {
+        try { tasks.push(JSON.parse(tasksRaw[i + 1])); } catch { /* ignorée */ }
+      }
+      return res.status(200).json({ ws, workspaces, items, settings, done, tasks });
     }
 
     const body = await readBody(req);
@@ -144,6 +178,12 @@ export default async function handler(req, res) {
       }
       const ws = body.ws;
       if (!known.has(ws)) return res.status(400).json({ error: 'Entreprise inconnue.' });
+      if (body.task) {
+        const t = cleanTask(body.task);
+        if (!t) return res.status(400).json({ error: 'Action invalide.' });
+        await redis(['HSET', kTasks(ws), t.id, JSON.stringify(t)]);
+        return res.status(200).json({ ok: true });
+      }
       if (body.done) {
         const key = String(body.done.key || '');
         if (!key || key.length > 200) return res.status(400).json({ error: 'Alerte invalide.' });
@@ -164,8 +204,13 @@ export default async function handler(req, res) {
 
     if (req.method === 'DELETE') {
       const ws = q.ws || body.ws;
-      const id = q.id || body.id || '';
       if (!known.has(ws)) return res.status(400).json({ error: 'Entreprise inconnue.' });
+      if (q.task) {
+        if (!ID_RE.test(q.task)) return res.status(400).json({ error: 'Identifiant invalide.' });
+        await redis(['HDEL', kTasks(ws), q.task]);
+        return res.status(200).json({ ok: true });
+      }
+      const id = q.id || body.id || '';
       if (!ID_RE.test(id)) return res.status(400).json({ error: 'Identifiant invalide.' });
       await redis(['HDEL', kItems(ws), id]);
       return res.status(200).json({ ok: true });
